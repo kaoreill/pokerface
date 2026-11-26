@@ -76,12 +76,17 @@ ul.tips { padding-left: 1.2rem; margin: .3rem 0; }
 .tcard[aria-pressed=true] { border-color: var(--gold); background: #fff0b8; box-shadow: inset 0 0 0 2px var(--gold); }
 .tcard:disabled { background: #e6e2d2; color: #6c6858; }
 .cname { font-weight: 800; } .csay { font-size: .9rem; } .reason { font-size: .82rem; color: var(--red); font-weight: 600; }
+.blurb { font-size: .8rem; color: var(--muted); }
+.legend { margin-top: -.3rem; }
 .group { display: flex; flex-wrap: wrap; gap: .4rem; margin-bottom: .6rem; }
 .tog { font: inherit; cursor: pointer; padding: .4rem .7rem; border-radius: 999px; border: 2px solid #b9a96a; background: #fffdf4; color: var(--ink); }
 .tog[aria-pressed=true] { background: var(--felt); color: #fff; border-color: #052a1a; }
 .banner { background: #fff0b8; border: 2px solid var(--gold); border-radius: 10px; padding: .6rem .8rem; font-weight: 800; margin-bottom: .6rem; }
 dialog { border: 3px solid var(--gold); border-radius: 14px; background: var(--card); color: var(--ink); max-width: 24rem; padding: 1.2rem; }
 dialog::backdrop { background: rgba(0, 0, 0, .6); }
+dialog#help { max-width: 42rem; max-height: 85vh; overflow-y: auto; }
+.help-body h3 { margin-top: 1rem; }
+.help-body h3:first-child { margin-top: 0; }
 @keyframes pop { 0% { transform: scale(.4); } 60% { transform: scale(1.4); } 100% { transform: scale(1); } }
 @keyframes chipIn { from { transform: translateY(-.8rem); opacity: 0; } to { transform: none; opacity: 1; } }
 @media (min-width: 700px) {
@@ -103,6 +108,11 @@ dialog::backdrop { background: rgba(0, 0, 0, .6); }
       <button class="btn" value="ok" id="confirm-ok">OK</button>
     </div>
   </form>
+</dialog>
+<dialog id="help" aria-labelledby="help-heading">
+  <h2 id="help-heading">❓ How to play</h2>
+  <div id="help-body" class="help-body"></div>
+  <form method="dialog"><div class="row"><button class="btn secondary" value="close" autofocus>Close</button></div></form>
 </dialog>
 <script>
 // Every tunable number in the game lives in CONFIG.
@@ -1104,22 +1114,22 @@ function getCoachTip(context) {
 // ---- UI layer: screens, theme and interaction (DOM code only runs inside initUI) ----
 const UI_TEXT = {
   lines: {
-    anchor: { icon: '⚓', name: 'Anchor' },
-    askQuestion: { icon: '❓', name: 'Ask a question' },
-    trade: { icon: '🔁', name: 'Trade' },
-    holdFirm: { icon: '🧱', name: 'Hold firm' },
-    concede: { icon: '🤝', name: 'Concede' },
-    pressure: { icon: '🃏', name: 'Pressure' },
+    anchor: { icon: '⚓', name: 'Anchor', blurb: 'A strong opening number. Turn 1 only — too high insults them, too low wastes it.' },
+    askQuestion: { icon: '❓', name: 'Ask a question', blurb: 'Locks your offer this turn, but reveals what they care about and builds goodwill.' },
+    trade: { icon: '🔁', name: 'Trade', blurb: 'Give on one term, gain on another. Shows you want a deal, not just concessions.' },
+    holdFirm: { icon: '🧱', name: 'Hold firm', blurb: 'Repeat your last offer to apply pressure. Keep it up too long and it costs goodwill.' },
+    concede: { icon: '🤝', name: 'Concede', blurb: 'Give ground with nothing back. Useful once — repeated, it stops helping.' },
+    pressure: { icon: '🃏', name: 'Pressure', blurb: 'Claim you have another option. A bluff — if they see through it, it costs you.' },
   },
   tones: [
-    { key: 'warm', icon: '🤗', name: 'Warm' },
-    { key: 'neutral', icon: '😌', name: 'Neutral' },
-    { key: 'firm', icon: '😤', name: 'Firm' },
-    { key: 'hard', icon: '🔥', name: 'Hard' },
+    { key: 'warm', icon: '🤗', name: 'Warm', blurb: 'Protects the relationship most; adds no pressure.' },
+    { key: 'neutral', icon: '😌', name: 'Neutral', blurb: 'The safe default; little effect either way.' },
+    { key: 'firm', icon: '😤', name: 'Firm', blurb: 'Adds pressure; costs some goodwill with most people.' },
+    { key: 'hard', icon: '🔥', name: 'Hard', blurb: 'Adds the most pressure; costs the most goodwill.' },
   ],
   expressions: [
-    { key: 'open', icon: '🙂', name: 'Open' },
-    { key: 'pokerFace', icon: '😐', name: 'Poker face' },
+    { key: 'open', icon: '🙂', name: 'Open', blurb: 'Feels honest and builds goodwill — but can tip them off if your offer has slack.' },
+    { key: 'pokerFace', icon: '😐', name: 'Poker face', blurb: 'Hides your position — but keeping it up too long feels cold and costs goodwill.' },
   ],
   hints: {
     pokerFace: (streak, rel) => `Poker face ×${streak} in a row — the next one costs Rel ${fmtDelta(rel)} (hard to trust).`,
@@ -1206,6 +1216,57 @@ function describePackage(level, pkg) {
   return pkg.map((o, i) => `${level.terms[i].name} ${formatOption(level, i, o)}`).join(' · ');
 }
 
+// ---- How to play: shared content used by the full screen and the help dialog ----
+function howToPlayContent() {
+  const lineRows = LINE_ORDER.map((k) => `<tr><td>${UI_TEXT.lines[k].icon} ${esc(UI_TEXT.lines[k].name)}</td><td>${esc(UI_TEXT.lines[k].blurb)}</td></tr>`).join('');
+  const toneRows = UI_TEXT.tones.map((t) => `<tr><td>${t.icon} ${esc(t.name)}</td><td>${esc(t.blurb)}</td></tr>`).join('');
+  const exprRows = UI_TEXT.expressions.map((x) => `<tr><td>${x.icon} ${esc(x.name)}</td><td>${esc(x.blurb)}</td></tr>`).join('');
+  return [
+    ['The idea', `<p>Each level is a one-on-one negotiation against a scripted opponent over a handful of terms — pay, equity, valuation, whatever the deal is about. Every turn you build one move and they react to it. The question behind every hand is the same: hold the line, or fold to save the deal?</p>`],
+    ['Three things to watch', `<ul>
+      <li>💰 <strong>Deal value (DV)</strong> — how good the offer on the table is for you, from 0 to 100. Your line (<strong>W</strong>) marks the lowest you'll accept.</li>
+      <li>🤝 <strong>Relationship (Rel)</strong> — how the other side feels about you right now. It moves after almost every turn, and if it drops too low they walk out.</li>
+      <li>⭐ <strong>Reputation (Rep)</strong> — carries across all three levels. It only changes at the end of a level, based on how that negotiation went.</li>
+    </ul>`],
+    ['Before you sit down', `<p>Before the first turn you set your line <strong>W</strong> — the lowest deal value you're willing to accept. It's locked once the hand starts. A higher line earns more points if you reach it, but is harder to hit. If the best you can get is below your line, you can still <strong>fold</strong>: accept anyway to save the relationship. Folding protects Rel but gives up the line bonus.</p>`],
+    ['One turn, four parts', `<p>Each turn you build one move out of four parts, then press <strong>Play move</strong>:</p>
+      <ol>
+        <li><strong>Offer</strong> — drag the sliders to set what's on the table for each term.</li>
+        <li><strong>Line</strong> — pick one of six cards for what you actually say. Greyed-out cards aren't legal this turn; the reason is shown underneath.</li>
+        <li><strong>Tone</strong> — how you say it.</li>
+        <li><strong>Expression</strong> — what you show while you say it.</li>
+      </ol>
+      <p>All four apply together on the same move.</p>
+      <div class="tablewrap"><table><thead><tr><th>Line</th><th>What it does</th></tr></thead><tbody>${lineRows}</tbody></table></div>`],
+    ['Tone and expression', `<p>Tone and expression don't change the offer — they shape how the other side reacts to it.</p>
+      <div class="tablewrap"><table><thead><tr><th>Tone</th><th>General effect</th></tr></thead><tbody>${toneRows}</tbody></table></div>
+      <div class="tablewrap"><table><thead><tr><th>Expression</th><th>General effect</th></tr></thead><tbody>${exprRows}</tbody></table></div>
+      <p class="muted">Exact numbers depend on who you're across the table from — the coach tip after each move explains what just happened.</p>`],
+    ['How they respond', `<p>Every turn, the opponent either accepts your offer, counters with one of their own, or (on the last turn) puts down a final offer you can only accept or walk away from. Time and pressure make them soften their ask. A strong relationship makes them more flexible; a weak one makes them tougher — and if it falls far enough, they leave the table altogether.</p>`],
+    ['Ending a hand', `<ul>
+      <li><strong>Deal</strong> — you agree on a package at or above your line, with the relationship intact.</li>
+      <li><strong>Fold</strong> — you accept a package below your line to save the relationship. You'll be asked to confirm first.</li>
+      <li><strong>Walk away</strong> — you leave the table yourself.</li>
+      <li><strong>They walk</strong> — the relationship drops too low and they leave instead.</li>
+    </ul>`],
+    ['Along the way', `<p>Watch the opponent's face and body language after each move — they're reacting to what you just did. The <strong>🎓 Coach</strong> note under each exchange is the fastest way to learn: it explains what your last move cost or earned you, and what to try differently next time.</p>`],
+  ];
+}
+function renderHowTo() {
+  game.screen = 'howto';
+  const sections = howToPlayContent().map(([t, b]) => `<section class="panel"><h2>${esc(t)}</h2>${b}</section>`).join('');
+  show(`
+    <h1 id="screen-heading" tabindex="-1">❓ How to play</h1>
+    ${sections}
+    <div class="row"><button class="btn" data-act="menu">Back</button></div>`, '♠');
+}
+function openHelp() {
+  const dlg = $('#help');
+  if (!dlg || typeof dlg.showModal !== 'function') { renderHowTo(); return; }
+  $('#help-body').innerHTML = howToPlayContent().map(([t, b]) => `<h3>${esc(t)}</h3>${b}`).join('');
+  dlg.showModal();
+}
+
 // Render a screen into #app and move focus to its heading.
 function show(html, suit) {
   const app = $('#app');
@@ -1231,7 +1292,7 @@ function renderTitle() {
       <h2>Choose a table</h2>
       <ul class="levels">${items}</ul>
       <p>Reputation: <strong>${fmtNum(currentRep())}</strong> · High score: <strong>${game.highScore == null ? '—' : game.highScore}</strong></p>
-      <div class="row"><button class="btn secondary" data-act="final">Final score</button></div>
+      <div class="row"><button class="btn secondary" data-act="howto">❓ How to play</button><button class="btn secondary" data-act="final">Final score</button></div>
     </section>`, '♠');
 }
 
@@ -1258,7 +1319,7 @@ function renderBriefing() {
     <section class="panel">
       <h2>Your stacks</h2>
       <p>Relationship starts at <strong>${fmtNum(clampRel(lv.persona.startingRel(repAtStart(game.levelIndex))))}</strong>. You need <strong>${lv.persona.minRel}</strong> or more to clear this level. You have <strong>${lv.persona.maxTurns}</strong> turns. Reputation: <strong>${fmtNum(repAtStart(game.levelIndex))}</strong>.</p>
-      <div class="row"><button class="btn" data-act="begin">Set your line</button><button class="btn secondary" data-act="menu">Menu</button></div>
+      <div class="row"><button class="btn" data-act="begin">Set your line</button><button class="btn secondary" data-act="menu">Menu</button><button class="btn secondary" data-act="help">❓ Help</button></div>
     </section>`, lv.suit);
 }
 
@@ -1278,7 +1339,7 @@ function renderSetLine() {
       <input type="range" id="line-range" min="${min}" max="${max}" step="1" value="${def}">
       <p class="big" id="line-out" aria-live="polite">${def}</p>
       <p id="line-bonus" class="muted">Line bonus if you clear without folding: ${CONFIG.rules.score.line * def} points.</p>
-      <div class="row"><button class="btn" data-act="lock">Go to the table</button><button class="btn secondary" data-act="begin-back">Back</button></div>
+      <div class="row"><button class="btn" data-act="lock">Go to the table</button><button class="btn secondary" data-act="begin-back">Back</button><button class="btn secondary" data-act="help">❓ Help</button></div>
     </section>`, lv.suit);
 }
 
@@ -1305,9 +1366,9 @@ function startHand() {
 function meterHTML(id, label, icon) {
   return `<div class="panel meter ${id}" id="${id}"><div class="stack" aria-hidden="true"></div><div class="minfo"><div class="mlabel">${icon} ${label}</div><div><strong class="num">0</strong><span class="delta" aria-live="polite"></span></div><div class="bar"><i class="fill"></i><b class="tick" hidden></b></div><div class="mark muted"></div></div></div>`;
 }
-function toggleGroup(act, items, labelId, label) {
-  const btns = items.map((it) => `<button type="button" class="tog" data-act="${act}" data-key="${it.key}" aria-pressed="false">${it.icon} ${it.name}</button>`).join('');
-  return `<h3 id="${labelId}">${label}</h3><div class="group" role="group" aria-labelledby="${labelId}">${btns}</div>`;
+function toggleGroup(act, items, labelId, label, legend) {
+  const btns = items.map((it) => `<button type="button" class="tog" data-act="${act}" data-key="${it.key}" aria-pressed="false" title="${esc(it.blurb || '')}">${it.icon} ${it.name}</button>`).join('');
+  return `<h3 id="${labelId}">${label}</h3>${legend ? `<p class="muted legend">${esc(legend)}</p>` : ''}<div class="group" role="group" aria-labelledby="${labelId}">${btns}</div>`;
 }
 
 function renderTable() {
@@ -1320,9 +1381,10 @@ function renderTable() {
       <input type="range" id="s${i}" data-term="${i}" min="0" max="${t.options.length - 1}" step="1" value="${game.draft.offer[i]}">
       <span class="counter" id="c${i}"></span>
     </div>`).join('');
-  const cards = LINE_ORDER.map((k) => `<button type="button" class="tcard" data-act="card" data-key="${k}" aria-pressed="false" aria-describedby="r-${k}"><span class="cname">${UI_TEXT.lines[k].icon} ${UI_TEXT.lines[k].name}</span><span class="csay">“${esc(lv.playerLines[k])}”</span><span class="reason" id="r-${k}"></span></button>`).join('');
+  const cards = LINE_ORDER.map((k) => `<button type="button" class="tcard" data-act="card" data-key="${k}" aria-pressed="false" aria-describedby="r-${k}"><span class="cname">${UI_TEXT.lines[k].icon} ${UI_TEXT.lines[k].name}</span><span class="csay">“${esc(lv.playerLines[k])}”</span><span class="blurb">${esc(UI_TEXT.lines[k].blurb)}</span><span class="reason" id="r-${k}"></span></button>`).join('');
   show(`
     <h1 id="screen-heading" tabindex="-1">${suitHTML(lv.suit)} ${esc(lv.name)}: the table</h1>
+    <div class="row" style="margin-top:-.4rem"><button type="button" class="btn secondary" data-act="help">❓ Help</button></div>
     <div class="meters">${meterHTML('m-dv', 'Deal value', '💰')}${meterHTML('m-rel', 'Relationship', '🤝')}${meterHTML('m-rep', 'Reputation', '⭐')}</div>
     <div class="table-grid">
       <section class="panel col-opp" aria-label="${esc(lv.opponentName)}">
@@ -1344,8 +1406,8 @@ function renderTable() {
           <h2>Your line</h2>
           <div class="cards">${cards}</div>
           <p class="reason" id="hold-hint" hidden></p>
-          ${toggleGroup('tone', UI_TEXT.tones, 'tone-h', 'Tone')}
-          ${toggleGroup('expr', UI_TEXT.expressions, 'expr-h', 'Expression')}
+          ${toggleGroup('tone', UI_TEXT.tones, 'tone-h', 'Tone', 'Firmer tones add pressure but usually cost relationship; warmer tones protect it.')}
+          ${toggleGroup('expr', UI_TEXT.expressions, 'expr-h', 'Expression', 'Open feels honest but can tip them off if you have slack; poker face hides it but feels cold if kept up too long.')}
           <p class="reason" id="expr-hint" hidden></p>
         </section>
         <section class="panel" id="actions">
@@ -1672,6 +1734,7 @@ function renderDebrief() {
       ${toFinal ? '<button class="btn" data-act="final">Final score</button>' : ''}
       <button class="btn secondary" data-act="menu">Menu</button>
       ${toFinal ? '' : '<button class="btn secondary" data-act="final">Final score</button>'}
+      <button class="btn secondary" data-act="help">❓ Help</button>
     </div>`, lv.suit);
 }
 
@@ -1702,6 +1765,8 @@ const ACTIONS = {
   level: (b) => { game.levelIndex = parseInt(b.dataset.level, 10); renderBriefing(); },
   final: () => renderFinal(),
   menu: () => renderTitle(),
+  howto: () => renderHowTo(),
+  help: () => openHelp(),
   begin: () => renderSetLine(),
   'begin-back': () => renderBriefing(),
   lock: () => startHand(),
